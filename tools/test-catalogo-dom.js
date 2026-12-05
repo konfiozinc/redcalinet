@@ -355,19 +355,35 @@ const CONTRASTE = `(() => {
 })()`;
 
 /* Estado del botón flotante de WhatsApp y su choque con controles reales.
-   El icono solo cuenta como «visible» si además no está en modo oculto. */
+   El icono solo cuenta como «visible» si además no está en modo oculto.
+
+   KZ-CATALOGO-002 — Desde KZ-REDCALINET-FASE2 el botón vive dentro de un
+   contenedor #accionesFlotantes que es quien se oculta, quien deja de
+   interceptar el puntero y quien sale del foco (inert). Se mide la UNIDAD
+   flotante: el contenedor si existe y, si no, el botón, como en las versiones
+   anteriores — así esta batería vale para las dos maquetas. Las comprobaciones
+   no cambian de intención; solo dejan de mirar al hijo. */
 const FAB = `(() => {
   const fab = document.querySelector('#waFloat');
   if (!fab) return { existe: false, visible: false };
-  const oculto = fab.classList.contains('oculto');
-  const r = fab.getBoundingClientRect();
-  const visible = !oculto && getComputedStyle(fab).opacity !== '0' && r.width > 0;
+  const unidad = fab.closest('#accionesFlotantes') || fab;
+  const opacidad = (el) => {
+    let o = 1, n = el;
+    while (n && n !== document.documentElement) { o *= parseFloat(getComputedStyle(n).opacity || '1'); n = n.parentElement; }
+    return o;
+  };
+  const oculto = unidad.classList.contains('oculto') || fab.classList.contains('oculto');
+  const r = unidad.getBoundingClientRect();
+  const visible = !oculto && opacidad(unidad) > 0.05 && r.width > 0;
   if (!visible) {
     return {
       existe: true, visible: false,
-      aria: fab.getAttribute('aria-hidden'),
-      tabindex: fab.tabIndex,
-      pointer: getComputedStyle(fab).pointerEvents
+      aria: unidad.getAttribute('aria-hidden'),
+      /* inert saca a los hijos del foco igual que tabindex=-1. Se informa -1
+         en los dos casos y el detalle dice cuál se usó. */
+      tabindex: (unidad.inert === true || fab.tabIndex === -1) ? -1 : fab.tabIndex,
+      inerte: unidad.inert === true,
+      pointer: getComputedStyle(unidad).pointerEvents
     };
   }
   const controles = Array.from(document.querySelectorAll(

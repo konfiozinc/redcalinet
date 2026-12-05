@@ -193,6 +193,12 @@ function normalizarProducto(doc, indice) {
     /* Opcionales: si el panel no los escribe, el producto se comporta normal. */
     destacado: doc.destacado === true,
     agotado: doc.agotado === true,
+    /* KZ-CATALOGO-002 — El estado tiene que viajar CON el producto.
+       Antes se perdía aquí, y soloPublicados() filtraba por un campo que ya no
+       existía: el filtro no encontraba ningún PUBLICADO y borraba el catálogo
+       entero del respaldo. Sin estado declarado queda null, y el filtro lo trata
+       como no publicado (nunca se expone por omisión). */
+    estado: doc.estado === undefined || doc.estado === null ? null : String(doc.estado).trim().toUpperCase(),
     orden: Number.isFinite(orden) ? orden : indice,
     categoriaId: String(doc.categoriaId || ""),
     /* Se resuelve en mapearCatalogo con el tipo de su categoría. */
@@ -1000,27 +1006,33 @@ function prepararRevelado() {
   revelar(document);
 }
 
-/* El botón flotante de WhatsApp no debe tapar nada ni competir con otro acceso
-   de la misma sección. Reglas:
+/* El grupo flotante de acciones (WhatsApp + consultar cobertura) no debe tapar
+   nada ni competir con otro acceso de la misma sección. Reglas:
    - oculto mientras el hero está en pantalla (allí está el CTA principal);
    - oculto en el catálogo (cada ficha tiene su propio «Consultar»);
    - oculto en contacto (allí está el bloque de contacto completo);
    - visible al desplazarse, con transición de opacidad y sin mover nada,
-     porque el botón es `position: fixed`.
+     porque el grupo es `position: fixed`.
 
    Se resuelve leyendo la posición real de las secciones y no con un
    IntersectionObserver: una sección más alta que la pantalla nunca alcanza un
-   umbral de intersección alto, y el botón se quedaba visible sobre el catálogo. */
+   umbral de intersección alto, y el grupo se quedaba visible sobre el catálogo.
+
+   Los ids van SIN tilde (`#catalogo`): el HTML los declara así desde Fase 2
+   porque el resto del proyecto —enlaces generados, CSS de móvil estrecho y el
+   contrato estático— ya los esperaba sin tilde. Con `#catálogo` la referencia
+   devolvía null y esta regla no se aplicaba en silencio. */
 function prepararFlotante() {
-  const flotante = $("#waFloat");
-  if (!flotante) return;
+  const grupo = $("#accionesFlotantes");
+  if (!grupo) return;
 
   const secciones = [$("#inicio"), $("#catalogo"), $("#contacto")];
   const cabecera = $("#cabecera");
+  const enlaces = $$("#accionesFlotantes a");
 
   /* Una sección «está en pantalla» cuando asoma de verdad bajo la cabecera.
      Contar los píxeles que quedan escondidos detrás de ella hacía que el hero
-     siguiera contando por un borde de 11 px y el botón no apareciera nunca. */
+     siguiera contando por un borde de 11 px y el grupo no apareciera nunca. */
   const VISIBLE_MINIMO = 80;
 
   const aplicar = () => {
@@ -1034,10 +1046,16 @@ function prepararFlotante() {
       return visible > VISIBLE_MINIMO;
     });
 
-    flotante.classList.toggle("oculto", ocultar);
-    /* Fuera de tabulación mientras no se ve: nada de focos invisibles. */
-    flotante.setAttribute("aria-hidden", ocultar ? "true" : "false");
-    flotante.tabIndex = ocultar ? -1 : 0;
+    grupo.classList.toggle("oculto", ocultar);
+    /* Fuera de tabulación mientras no se ve: nada de focos invisibles.
+       `inert` es la forma moderna (arrastra a los hijos); si el navegador no lo
+       conoce, se retiran los enlaces del orden de tabulación uno a uno. */
+    grupo.setAttribute("aria-hidden", ocultar ? "true" : "false");
+    if ("inert" in grupo) {
+      grupo.inert = ocultar;
+    } else {
+      enlaces.forEach((a) => { a.tabIndex = ocultar ? -1 : 0; });
+    }
   };
 
   let pendiente = false;
@@ -1121,7 +1139,7 @@ function negocioDesdeFirestore(empresa, contacto, categorias, servicios) {
 }
 
 /* ---------- Lectura de Firestore (en vivo) ---------- */
-const NUBE = { empresa: null, contacto: null, categorias: null, servicios: null, activa: false };
+const NUBE = { empresa: null, contacto: null, categorias: null, servicios: null, activa: false, fallo: false };
 
 function datosDeLaNube() {
   if (!NUBE.activa) return null;
@@ -1165,11 +1183,19 @@ function ocultarAvisoOrigen() {
 function vigilarOrigen() {
   if (origenDatos === "nube" || !window.firebaseConfig) return;
   if (temporizadorAviso) return;
+  /* Mientras Firestore no ha contestado no se alarma a nadie: todavía no se
+     sabe si es un problema o solo lentitud. El aviso llega cuando el estado
+     ya es concluyente (o cuando el vigilante de conexión lo declara). */
+  if (ORIGEN.estado === "nube-consultando") return;
   temporizadorAviso = setTimeout(() => {
     temporizadorAviso = null;
-    if (origenDatos !== "nube") {
-      mostrarAvisoOrigen("Catálogo de respaldo (data.json): puede no reflejar las últimas publicaciones del panel.");
-    }
+    if (origenDatos === "nube") return;
+    /* KZ-CATALOGO-002 — El aviso dice la verdad de cada caso. Antes «vacío» y
+       «sin conexión» producían el mismo mensaje, así que un catálogo sin
+       publicar se leía como una caída de red (y al revés). */
+    mostrarAvisoOrigen(NUBE.fallo
+      ? "Sin conexión con el catálogo en vivo (Firestore): se muestra el respaldo data.json y puede faltar lo último publicado."
+      : "Catálogo de respaldo (data.json): puede no reflejar las últimas publicaciones del panel.");
   }, 3000);
 }
 
@@ -1186,16 +1212,55 @@ function soloPublicados(catalogo) {
   return Object.assign({}, catalogo, { categorias: visibles });
 }
 
+/* ---------- Estado de origen del catálogo (KZ-CATALOGO-002) ----------
+   Cuatro estados verificables, expuestos en `<html data-origen-catalogo="…">`
+   para que una prueba automatizada los distinga sin adivinar por el texto:
+
+     nube                  Firestore respondió y hay fichas publicadas
+     nube-vacia            Firestore respondió y no hay ninguna publicada
+     nube-consultando      Firestore está configurado y aún no ha contestado
+     respaldo-sin-conexion Firestore falló: el visitante ve data.json
+     respaldo              no hay backend configurado: el visitante ve data.json
+
+   Se añade también `data-catalogo-fichas` con el número de fichas visibles. */
+const ORIGEN = { estado: null };
+
+function marcarOrigen(nuevo) {
+  const raiz = typeof document !== "undefined" ? document.documentElement : null;
+  if (raiz) {
+    raiz.setAttribute("data-origen-catalogo", nuevo);
+    raiz.setAttribute("data-catalogo-fichas", String(contarProductos((DATA && DATA.categorias) || [])));
+  }
+  if (ORIGEN.estado === nuevo) return;
+  ORIGEN.estado = nuevo;
+}
+
 function aplicarDatos() {
   const deNube = datosDeLaNube();
-  origenDatos = deNube ? "nube" : "local";
+
   if (deNube) {
+    origenDatos = "nube";
     DATA = deNube;
     ocultarAvisoOrigen();
-  } else if (datosLocales) {
-    DATA = soloPublicados(datosLocales);
-    vigilarOrigen();
+    /* Conectado y con fichas es «nube»; conectado y sin ninguna publicada es
+       «nube-vacia», que NO es un fallo y no debe avisarse como tal. */
+    marcarOrigen(contarProductos(deNube.categorias) > 0 ? "nube" : "nube-vacia");
+    pintar();
+    return;
   }
+
+  if (datosLocales) {
+    origenDatos = "local";
+    DATA = soloPublicados(datosLocales);
+    /* Mientras Firestore no ha contestado todavía, el sitio muestra data.json:
+       eso es «nube-consultando», no un fallo ni una ausencia de backend. */
+    marcarOrigen(NUBE.fallo ? "respaldo-sin-conexion" : (window.firebaseConfig ? "nube-consultando" : "respaldo"));
+    vigilarOrigen();
+    pintar();
+    return;
+  }
+
+  marcarOrigen("respaldo");
   pintar();
 }
 
@@ -1219,10 +1284,14 @@ async function suscribirFirestore() {
     }
 
     const alFallar = (etiqueta) => (e) => {
+      /* El fallo se registra como tal (NUBE.fallo) y no se deduce de «¿hay
+         datos?»: así el aviso distingue una caída de red de un catálogo vacío. */
+      NUBE.fallo = true;
       /* Un fallo de Firestore ya no se queda en la consola del desarrollador:
          el catálogo está mostrando el respaldo y el visitante debe saberlo. */
       console.error("Red CaliNet: Firestore (" + etiqueta + ") no disponible.", e && e.message ? e.message : e);
       mostrarAvisoOrigen("Sin conexión con el catálogo en vivo (Firestore · " + etiqueta + "): se muestra el respaldo data.json y puede faltar lo último publicado.");
+      aplicarDatos();
     };
 
     onSnapshot(doc(db, "configuracion", "empresa"), (snap) => {
@@ -1253,7 +1322,12 @@ async function suscribirFirestore() {
 
     return true;
   } catch (e) {
+    /* Arrancar Firestore también puede fallar (config inválida, SDK bloqueado).
+       Se registra como fallo, no como «sin backend»: el visitante tiene derecho
+       a saber que está viendo el respaldo porque algo no respondió. */
+    NUBE.fallo = true;
     console.warn("Red CaliNet: no se pudo iniciar Firestore, uso data.json.", e);
+    aplicarDatos();
     return false;
   }
 }
@@ -1286,6 +1360,24 @@ async function iniciar() {
 
   // 2) Catálogo en vivo desde Firestore (fuente viva editada desde el panel).
   await suscribirFirestore();
+  vigilarConexion();
+}
+
+/* KZ-CATALOGO-002 — El SDK de Firestore reintenta sin rendirse: ante una caída
+   de red no emite error, así que el sitio se quedaba en «consultando» para
+   siempre mientras el visitante veía el respaldo sin saber por qué. Con este
+   vigilante, si la nube no contesta en un tiempo razonable se declara el fallo
+   de conexión (que además es la verdad: no hay conexión con el catálogo).
+   Si después llega la respuesta, el estado pasa a nube y el aviso desaparece. */
+const ESPERA_NUBE = 8000;
+
+function vigilarConexion() {
+  if (typeof window === "undefined" || !window.firebaseConfig) return;
+  setTimeout(() => {
+    if (ORIGEN.estado !== "nube-consultando") return;
+    NUBE.fallo = true;
+    aplicarDatos();
+  }, ESPERA_NUBE);
 }
 
 if (typeof document !== "undefined") {

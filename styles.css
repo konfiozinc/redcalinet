@@ -455,6 +455,36 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .form__aviso.visible { display: block; }
 
+/* ---------- Sin JavaScript: contacto directo en lugar del formulario ---------- */
+/* El formulario envía abriendo WhatsApp desde script.js. Sin JavaScript sería un
+   callejón sin salida, así que se retira y en su lugar aparece el bloque
+   <noscript> con los canales directos. Con JavaScript no cambia nada. */
+html:not(.js) #formContacto { display: none; }
+
+.sin-js {
+  margin-top: 8px;
+  padding: 20px 22px;
+  background: var(--blanco);
+  border: 1px solid var(--linea);
+  border-radius: var(--r-md);
+  box-shadow: var(--sombra-1);
+}
+.sin-js__titulo {
+  margin: 0 0 6px;
+  font-weight: 700;
+  color: var(--tinta);
+}
+.sin-js__texto {
+  margin: 0;
+  color: var(--tinta-2);
+  font-size: .95rem;
+}
+.sin-js__acciones {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
 /* ---------- Contacto: CTA directo + info compacta (sin cards duplicados) ---------- */
 .contacto__cta {
   display: flex;
@@ -611,6 +641,59 @@ button, input, select, textarea { font: inherit; color: inherit; }
    Pegado al borde con un margen fijo y respetando las áreas seguras del
    dispositivo. Es `position: fixed`, así que aparecer o desaparecer no mueve
    nada de la página: solo cambia su opacidad. */
+/* ---------- Acciones flotantes: un grupo, dos acciones ---------- */
+/* El grupo es lo único que se posiciona; los hijos pierden su `position` fija,
+   así no pueden solaparse entre sí por mucho que cambien de tamaño. Patrón ya
+   probado en la agencia (Colsabor, `.acciones-flotantes`). */
+.acciones-flotantes {
+  position: fixed;
+  right: calc(14px + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 60;                     /* sobre la cabecera (50), bajo el modal (90) */
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: opacity .25s ease, transform .25s ease;
+}
+/* Oculto por sección: misma transición que el botón de WhatsApp de siempre. */
+.acciones-flotantes.oculto { opacity: 0; pointer-events: none; transform: scale(.86); }
+
+.acciones-flotantes .wa-float {
+  position: static;
+  right: auto;
+  bottom: auto;
+  flex: 0 0 auto;
+}
+
+/* «Consultar cobertura»: píldora con la paleta de la marca, no el verde de
+   WhatsApp, porque la acción es una pregunta, no una conversación abierta. */
+.wa-cobertura {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--azul-700);
+  color: #fff;
+  font-weight: 700;
+  font-size: .92rem;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 12px 28px rgba(8, 26, 51, .32);
+  transition: transform .22s ease, background .22s ease;
+}
+.wa-cobertura .ico { width: 20px; height: 20px; flex: none; }
+.wa-cobertura:hover { background: var(--azul-600); transform: translateY(-2px); }
+
+/* En pantallas muy estrechas la píldora se aprieta antes que desbordar. */
+@media (max-width: 359px) {
+  .acciones-flotantes { gap: 8px; right: calc(10px + env(safe-area-inset-right, 0px)); }
+  .wa-cobertura { padding: 0 14px; font-size: .84rem; gap: 6px; }
+  .wa-cobertura .ico { width: 18px; height: 18px; }
+}
+
 .wa-float {
   position: fixed;
   right: calc(14px + env(safe-area-inset-right, 0px));
@@ -635,8 +718,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
   to { opacity: 1; transform: translateY(0); }
 }
 
-.revelar { opacity: 0; transform: translateY(18px); }
-.revelar.visible { opacity: 1; transform: none; transition: opacity .55s ease, transform .55s ease; }
+/* Reveal por scroll. La clase `.js` la pone un script del <head> antes de pintar:
+   SIN esa clase no se oculta nada, así que un visitante sin JavaScript (o con el
+   JS bloqueado o caído) lee igual los títulos de sección y el formulario.
+   Es la misma mecánica del estándar de la agencia (Colsabor / SAMEM). */
+.js .revelar { opacity: 0; transform: translateY(18px); }
+.js .revelar.visible { opacity: 1; transform: none; transition: opacity .55s ease, transform .55s ease; }
 
 /* ---------- Breakpoints ---------- */
 @media (min-width: 420px) {
@@ -691,11 +778,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .pie__in { grid-template-columns: 1.4fr 1fr auto; align-items: start; gap: 32px; }
   .pie__legal { grid-template-columns: 1fr auto; align-items: center; }
 
-  .wa-float {
+  /* En pantalla ancha el grupo se separa más del borde. El desplazamiento se
+     aplica al CONTENEDOR: si se aplicara al botón, el grupo entero se saldría
+     del sitio donde se calcula la posición. */
+  .acciones-flotantes {
     right: calc(26px + env(safe-area-inset-right, 0px));
     bottom: calc(26px + env(safe-area-inset-bottom, 0px));
-    width: 60px; height: 60px;
   }
+  .wa-float { width: 60px; height: 60px; }
 }
 
 @media (min-width: 1100px) {
@@ -710,13 +800,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
     animation-iteration-count: 1 !important;
     transition-duration: .001ms !important;
   }
-  .revelar { opacity: 1; transform: none; }
+  /* El prefijo `.js` no es cosmético: iguala la especificidad de la regla de
+     arriba y, al ir después, la anula. Sin él, `.js .revelar` ganaría y este
+     bloque dejaría de proteger a quien reduce el movimiento. */
+  .js .revelar { opacity: 1; transform: none; }
   .btn:hover, .servicio:hover, .beneficio:hover, .ficha--producto:hover, .wa-float:hover, .pie__redes a:hover,
   .marca__logo:hover, .hero__logo:hover, .social-btn:hover, .social-btn:hover svg { transform: none; }
 }
 
 @media print {
-  .cabecera, .wa-float, .hero__cta, .form { display: none !important; }
+  .cabecera, .acciones-flotantes, .wa-float, .hero__cta, .form { display: none !important; }
   .hero { color: #000; background: none; }
   body { background: #fff; }
 }

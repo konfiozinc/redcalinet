@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Marca que hay JavaScript ANTES de pintar. El revelado por scroll solo oculta
+     contenido si esta clase está puesta; sin ella (JS desactivado, bloqueado o
+     caído) no se esconde nada: textos, títulos de sección y formulario siguen
+     visibles. La capa es la misma que usa el estándar de la agencia en Colsabor. -->
+<script>document.documentElement.classList.add('js');</script>
 <title>Red CaliNet — Tu conexión con servicios y soluciones digitales | Bello, Antioquia</title>
 <meta name="description" content="Red CaliNet en Bello, Antioquia: streaming, trámites y citas, TV por aplicación y tecnología. Servicio garantizado, equipos y accesorios.">
 <meta name="author" content="Red CaliNet">
@@ -109,7 +114,12 @@
     <path d="M12 3.6c4.4 0 7.8 3 8.4 7H3.6c.6-4 4-7 8.4-7Z"/><path d="M12 10.6v7.2a2.4 2.4 0 0 0 4.8 0"/>
   </symbol>
 
-  <symbol id="i-trámites" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <!-- KZ-FINAL-FIX-001: el id va SIN tilde. Todo el proyecto lo pide así
+       (data.json, script.js, el icono de la categoría en Firestore) y el
+       contrato del panel solo admite /^i-[a-z]+$/, así que «i-trámites» era
+       inservible: el <use> apuntaba a un símbolo que no existía y el icono se
+       dibujaba vacío. -->
+  <symbol id="i-tramites" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
     <path d="M7 3h7.2L18.5 7.3V21H7V3Z"/><path d="M14 3v4.4h4.4"/><path d="m10.2 14.4 1.8 1.8 3.4-3.6"/>
   </symbol>
 
@@ -148,7 +158,7 @@
     <nav class="nav" id="nav" aria-label="Navegación principal">
       <a href="#inicio">Inicio</a>
       <a href="#servicios">Servicios</a>
-      <a href="#catálogo">Catálogo</a>
+      <a href="#catalogo">Catálogo</a>
       <a href="#nosotros">Nosotros</a>
       <a href="#contacto">Contacto</a>
     </nav>
@@ -180,7 +190,7 @@
         <ul class="hero__valores" id="heroValores" aria-label="Por qué elegir Red CaliNet"></ul>
 
         <div class="hero__cta">
-          <a class="btn btn--ghost btn--lg" href="#catálogo" id="heroExplorar">
+          <a class="btn btn--ghost btn--lg" href="#catalogo" id="heroExplorar">
             Explorar catálogo<svg class="ico" aria-hidden="true"><use href="#i-arrow"></use></svg>
           </a>
           <a class="btn btn--wa btn--lg" data-wa data-wa-texto="Hola, vi su página web y quiero información." target="_blank" rel="noopener">
@@ -218,7 +228,11 @@
   </section>
 
   <!-- ============ Catálogo ============ -->
-  <section class="seccion seccion--alt" id="catálogo">
+  <!-- El id va SIN tilde a propósito: así lo esperan script.js (`$("#catalogo")` y los
+     enlaces «Ver N en el catálogo»), styles.css (`#catalogo` en móvil estrecho) y el
+     contrato estático del proyecto. Con tilde, esas tres cosas dejaban de aplicarse
+     en silencio. -->
+<section class="seccion seccion--alt" id="catalogo">
     <div class="contenedor">
       <header class="sec-head revelar">
         <p class="eyebrow">Catálogo</p>
@@ -289,10 +303,37 @@
 
           <p class="form__nota">Tus datos se usan solo para preparar el mensaje de WhatsApp. El sitio guarda un borrador en tu navegador para tu comodidad.</p>
         </form>
+
+        <!-- El formulario abre WhatsApp desde script.js: sin JavaScript no puede
+             enviar nada, así que se retira (styles.css, `html:not(.js)`) y en su
+             lugar se ofrecen los canales directos, con enlace estático. -->
+        <noscript>
+          <div class="sin-js">
+            <p class="sin-js__titulo">El formulario necesita JavaScript activo para abrir WhatsApp.</p>
+            <p class="sin-js__texto">Puedes escribirnos directamente por cualquiera de estos medios:</p>
+            <div class="sin-js__acciones">
+              <a class="btn btn--wa btn--lg btn--block" href="https://wa.me/573014585658?text=Hola%2C%20vi%20su%20p%C3%A1gina%20web%20y%20quiero%20informaci%C3%B3n." target="_blank" rel="noopener">
+                <svg class="ico" aria-hidden="true"><use href="#i-whatsapp"></use></svg>Escribir por WhatsApp
+              </a>
+              <a class="btn btn--lg btn--block" href="tel:+573014585658">
+                <svg class="ico" aria-hidden="true"><use href="#i-phone"></use></svg>Llamar al +57 301 458 5658
+              </a>
+              <a class="btn btn--lg btn--block" href="mailto:redcalinetmono@gmail.com">
+                <svg class="ico" aria-hidden="true"><use href="#i-mail"></use></svg>Escribir a redcalinetmono@gmail.com
+              </a>
+            </div>
+          </div>
+        </noscript>
       </div>
 
       <aside aria-label="Datos de contacto">
-        <a class="btn btn--wa btn--lg contacto__cta" data-wa target="_blank" rel="noopener">
+        <!-- Consulta de cobertura. No se enumeran zonas: no hay fuente verificada
+             de cobertura geográfica, así que la pregunta viaja a WhatsApp y la
+             responde el negocio. El href está en el HTML para que funcione sin JS. -->
+        <a class="btn btn--lg contacto__cta" data-wa data-wa-texto="Hola, vi su página web y quiero consultar cobertura. Mi barrio es ____ y mi dirección es ____." href="https://wa.me/573014585658?text=Hola%2C%20vi%20su%20p%C3%A1gina%20web%20y%20quiero%20consultar%20cobertura.%20Mi%20barrio%20es%20____%20y%20mi%20direcci%C3%B3n%20es%20____." target="_blank" rel="noopener">
+          <svg class="ico" aria-hidden="true"><use href="#i-pin"></use></svg>Consultar cobertura
+        </a>
+        <a class="btn btn--wa btn--lg contacto__cta" data-wa data-wa-texto="Hola, vi su página web y quiero información." href="https://wa.me/573014585658?text=Hola%2C%20vi%20su%20p%C3%A1gina%20web%20y%20quiero%20informaci%C3%B3n." target="_blank" rel="noopener">
           <svg class="ico" aria-hidden="true"><use href="#i-whatsapp"></use></svg>Escríbenos por WhatsApp
         </a>
         <a class="btn btn--facebook btn--lg contacto__cta" id="facebookCta" target="_blank" rel="noopener noreferrer" aria-label="Visitar el Facebook de Red CaliNet">
@@ -360,10 +401,20 @@
   </div>
 </footer>
 
-<!-- WhatsApp flotante -->
-<a class="wa-float oculto" id="waFloat" data-wa data-wa-texto="Hola, vi su página web y quiero información." target="_blank" rel="noopener" aria-label="Escribir por WhatsApp" aria-hidden="true" tabindex="-1">
-  <svg class="ico" aria-hidden="true"><use href="#i-whatsapp"></use></svg>
-</a>
+<!-- Acciones flotantes: UN grupo con DOS acciones, no dos botones sueltos.
+     El contenedor es el único que se posiciona; los hijos no, así no pueden
+     pisarse entre ellos. Sin JavaScript nacen visibles y con href real (Fase 1);
+     con JavaScript, prepararFlotante() decide si el grupo se ve o se oculta.
+     Orden: WhatsApp a la derecha, en la esquina que alcanza el pulgar. -->
+<div class="acciones-flotantes" id="accionesFlotantes">
+  <a class="wa-cobertura" id="waCobertura" href="https://wa.me/573014585658?text=Hola%2C%20vi%20su%20p%C3%A1gina%20web%20y%20quiero%20consultar%20cobertura.%20Mi%20barrio%20es%20____%20y%20mi%20direcci%C3%B3n%20es%20____." data-wa data-wa-texto="Hola, vi su página web y quiero consultar cobertura. Mi barrio es ____ y mi dirección es ____." target="_blank" rel="noopener">
+    <svg class="ico" aria-hidden="true"><use href="#i-pin"></use></svg>
+    <span>Consultar cobertura</span>
+  </a>
+  <a class="wa-float" id="waFloat" href="https://wa.me/573014585658?text=Hola%2C%20vi%20su%20p%C3%A1gina%20web%20y%20quiero%20informaci%C3%B3n." data-wa data-wa-texto="Hola, vi su página web y quiero información." target="_blank" rel="noopener" aria-label="Escribir por WhatsApp">
+    <svg class="ico" aria-hidden="true"><use href="#i-whatsapp"></use></svg>
+  </a>
+</div>
 
 <!-- ============ JSON-LD ============ -->
 <script type="application/ld+json">
